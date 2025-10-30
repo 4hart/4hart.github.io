@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日文單字卡學習站｜JP→ZH</title>
+  <style>
+    :root{
+      --bg:#0f172a;        /* slate-900 */
+      --panel:#111827;     /* gray-900 */
+      --card:#1f2937;      /* gray-800 */
+      --accent:#22d3ee;    /* cyan-400 */
+      --accent-2:#a78bfa;  /* violet-400 */
+      --good:#22c55e;      /* green-500 */
+      --bad:#ef4444;       /* red-500 */
+      --muted:#9ca3af;     /* gray-400 */
+      --text:#e5e7eb;      /* gray-200 */
+      --text-dim:#cbd5e1;  /* slate-300 */
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background:linear-gradient(180deg,#0b1224,#0f172a 30%,#0b1224);
+      color:var(--text); font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    .app{max-width:1200px; margin:24px auto; padding:16px;}
+    .grid{display:grid; grid-template-columns: 1fr 1fr; gap:20px}
+    @media (max-width: 980px){.grid{grid-template-columns:1fr}}
+    .panel{background:linear-gradient(180deg,#0f172a,#0e1b34); border:1px solid #1e293b; border-radius:18px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    h1{font-size:22px; margin:0 0 8px; letter-spacing:.5px}
+    h2{font-size:16px; margin:10px 0 8px; color:var(--text-dim)}
+    .row{display:flex; gap:10px; align-items:center}
+    .input, textarea, select{
+      width:100%; background:var(--card); border:1px solid #334155; border-radius:12px; padding:12px 14px; color:var(--text);
+      outline:none; transition:.2s border, .2s box-shadow; font-size:15px;
+    }
+    .input:focus, textarea:focus, select:focus{ border-color: var(--accent); box-shadow:0 0 0 3px rgba(34,211,238,.15)}
+    textarea{min-height:88px; resize:vertical}
+    .btn{
+      background:linear-gradient(135deg, var(--accent), var(--accent-2)); color:#0b1022; border:none; padding:10px 14px; border-radius:12px; font-weight:700;
+      cursor:pointer; transition:.15s transform, .15s filter; box-shadow:0 10px 25px rgba(160,160,255,.15);
+    }
+    .btn:hover{filter:brightness(1.05)}
+    .btn:active{transform:translateY(1px)}
+    .btn.secondary{background:transparent; color:var(--text); border:1px solid #334155}
+    .btn.ghost{background:transparent; color:var(--muted); border:none}
+    .btn.warn{background:linear-gradient(135deg, var(--bad), #f59e0b); color:white}
+    .btn.good{background:linear-gradient(135deg, var(--good), #34d399)}
+    .chips{display:flex; flex-wrap:wrap; gap:8px}
+    .chip{background:rgba(167,139,250,.12); border:1px solid rgba(167,139,250,.3); padding:6px 10px; border-radius:999px; font-size:12px; color:#ddd}
+    .deck-list{max-height:260px; overflow:auto; border:1px solid #1f2b44; border-radius:14px; background:rgba(8,15,34,.6)}
+    .deck-item{display:grid; grid-template-columns: 1fr 1fr 110px; gap:8px; padding:10px 12px; border-bottom:1px dashed #20304f}
+    .deck-item:last-child{border-bottom:none}
+    .muted{color:var(--muted)}
+    .small{font-size:12px}
+    .right{margin-left:auto}
+    .sep{height:1px; background:linear-gradient(90deg, transparent, #223354, transparent); margin:14px 0}
+
+    /* Study Card */
+    .study-card{background:radial-gradient(1200px 400px at 20% -10%, rgba(34,211,238,.14), transparent 50%), var(--panel); border:1px solid #243145; border-radius:20px; padding:18px; min-height:280px; display:flex; flex-direction:column}
+    .prompt{font-size:20px; letter-spacing:1px;}
+    .answer-wrap{display:flex; gap:10px; margin-top:10px}
+    .stat{font-size:12px; color:var(--muted)}
+    .pill{padding:3px 9px; border-radius:999px; border:1px solid #2e3b57; background:#0e1831; color:#a9c1ff}
+    .kbd{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas; font-size:12px; border:1px solid #334155; padding:2px 6px; border-radius:6px; background:#0b1224; color:#b8c7ff}
+    .hidden{display:none}
+    .badge{font-size:11px; padding:4px 8px; border-radius:999px; border:1px solid #2a3753; color:#c8d9ff; background:#0c1430}
+    .flex{display:flex; gap:10px; align-items:center}
+    .grow{flex:1}
+    .center{display:flex; justify-content:center; align-items:center}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>日文單字卡學習站 <span class="badge">JP → ZH</span></h1>
+    <div class="grid">
+
+      <!-- 左：建立與管理卡片 -->
+      <section class="panel">
+        <h2>建立／管理卡片</h2>
+        <div class="row">
+          <input id="jp" class="input" placeholder="日文題目（可句子、詞彙） 例：最寄り／事務室宛／達し次第" />
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input id="zh" class="input" placeholder="中文答案（可多個，逗號或頓號分隔）」 例：最近、最近的；寄給事務室；一到就…" />
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input id="tag" class="input" placeholder="標籤（選填，如 N2、敬語、動詞、閱讀）" />
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="addBtn">新增卡片</button>
+          <button class="btn secondary" id="updateBtn" disabled>更新這張卡</button>
+          <button class="btn ghost right" id="clearForm">清空</button>
+        </div>
+
+        <div class="sep"></div>
+
+        <div class="row" style="justify-content:space-between">
+          <div class="chips">
+            <span class="chip">本機儲存：<span id="count">0</span> 張</span>
+            <span class="chip">今日已練：<span id="seen">0</span></span>
+            <span class="chip">答對：<span id="right">0</span></span>
+            <span class="chip">答錯：<span id="wrong">0</span></span>
+          </div>
+          <div class="row">
+            <input id="search" class="input" style="width:220px" placeholder="搜尋（題目/答案/標籤）" />
+          </div>
+        </div>
+
+        <div id="deck" class="deck-list" style="margin-top:10px"></div>
+
+        <div class="row" style="margin-top:10px; flex-wrap:wrap">
+          <button class="btn secondary" id="exportBtn">匯出 JSON</button>
+          <label class="btn secondary" for="importFile">匯入 JSON</label>
+          <input id="importFile" type="file" accept="application/json" style="display:none" />
+          <button class="btn warn" id="wipeBtn">清空全部卡片</button>
+        </div>
+
+      </section>
+
+      <!-- 右：練習區 -->
+      <section class="panel">
+        <h2>練習區</h2>
+        <div class="row" style="gap:14px; flex-wrap:wrap">
+          <select id="scope" class="input" style="max-width:220px">
+            <option value="all">範圍：全部卡片</option>
+            <option value="tag">範圍：指定標籤</option>
+            <option value="new">範圍：Leitner 盒 1（新卡）</option>
+            <option value="due">範圍：到期複習</option>
+          </select>
+          <input id="scopeTag" class="input hidden" style="max-width:200px" placeholder="輸入要練習的標籤" />
+          <label class="row small" style="gap:6px"><input type="checkbox" id="shuffle" checked /> 隨機順序</label>
+          <label class="row small" style="gap:6px"><input type="checkbox" id="strict" /> 嚴格比對（完全一致）</label>
+          <label class="row small" style="gap:6px"><input type="checkbox" id="showLen" checked /> 顯示字數提示</label>
+          <span class="pill">快捷鍵：<span class="kbd">Enter</span> 送出、<span class="kbd">Ctrl+Enter</span> 下一題、<span class="kbd">?</span> 提示</span>
+        </div>
+
+        <div class="study-card" style="margin-top:12px">
+          <div class="row" style="justify-content:space-between">
+            <div class="stat">進度：<span id="prog">0 / 0</span> | 盒位：<span id="box">—</span></div>
+            <div class="stat">本輪錯題：<span id="roundWrong">0</span></div>
+          </div>
+          <div id="prompt" class="prompt" style="margin-top:10px">請按「開始練習」。</div>
+
+          <div id="hintWrap" class="stat hidden" style="margin-top:6px"></div>
+
+          <div class="answer-wrap">
+            <input id="answer" class="input" placeholder="輸入中文答案（可輸入多個候選，用逗號分隔）」 />
+            <button id="submit" class="btn">送出</button>
+          </div>
+
+          <div id="feedback" class="small hidden" style="margin-top:10px"></div>
+
+          <div class="row" style="margin-top:auto; justify-content:space-between">
+            <div class="row">
+              <button id="start" class="btn good">開始練習</button>
+              <button id="dontKnow" class="btn secondary">不確定</button>
+              <button id="hintBtn" class="btn secondary">提示</button>
+            </div>
+            <div class="row">
+              <button id="next" class="btn secondary" disabled>下一題</button>
+              <button id="reviewWrong" class="btn" disabled>重考錯題</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="summary" class="small muted" style="margin-top:8px"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+  // === 簡易儲存層 ===
+  const STORAGE_KEY = 'jpzh_deck_v1';
+  const STATS_KEY   = 'jpzh_stats_v1';
+
+  function uid(){return Math.random().toString(36).slice(2,10)}
+  function now(){return Date.now()}
+
+  function loadDeck(){
+    try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [] }catch(e){ return [] }
+  }
+  function saveDeck(deck){ localStorage.setItem(STORAGE_KEY, JSON.stringify(deck)) }
+  function loadStats(){
+    try{ return JSON.parse(localStorage.getItem(STATS_KEY)) || {seen:0,right:0,wrong:0} }catch(e){ return {seen:0,right:0,wrong:0} }
+  }
+  function saveStats(s){ localStorage.setItem(STATS_KEY, JSON.stringify(s)) }
+
+  // === 資料模型 ===
+  // 卡片：{id, jp, zh:[…], tag, box(1-5), seen, correct, wrong, last}
+  function makeCard(jp, zhArr, tag){
+    return { id: uid(), jp, zh: zhArr, tag: (tag||'').trim(), box:1, seen:0, correct:0, wrong:0, last:0 }
+  }
+
+  // 文字標準化（去空白、全半形逗號統一、刪括號註解、中文頓號→逗號）
+  function normalize(s){
+    return s
+      .replace(/[\u3000\s]+/g,'')
+      .replace(/[、，]/g, ',')
+      .replace(/（.*?）/g,'')
+      .replace(/\(.+?\)/g,'')
+      .trim()
+  }
+
+  function splitAnswers(s){
+    return s.split(/[，,、]/).map(x=>x.trim()).filter(Boolean)
+  }
+
+  // === UI 綁定 ===
+  const $ = sel => document.querySelector(sel)
+  const jp = $('#jp'), zh = $('#zh'), tag = $('#tag')
+  const addBtn = $('#addBtn'), updateBtn = $('#updateBtn'), clearForm = $('#clearForm')
+  const deckEl = $('#deck'), countEl = $('#count'), searchEl = $('#search')
+  const exportBtn = $('#exportBtn'), importFile = $('#importFile'), wipeBtn = $('#wipeBtn')
+
+  const scopeSel = $('#scope'), scopeTag = $('#scopeTag'), shuffleChk = $('#shuffle'), strictChk = $('#strict'), showLenChk = $('#showLen')
+  const startBtn = $('#start'), answerInput = $('#answer'), submitBtn = $('#submit'), nextBtn = $('#next'), dontKnowBtn = $('#dontKnow'), hintBtn = $('#hintBtn'), hintWrap = $('#hintWrap')
+  const promptEl = $('#prompt'), feedbackEl = $('#feedback'), reviewWrongBtn = $('#reviewWrong')
+  const progEl = $('#prog'), boxEl = $('#box'), roundWrongEl = $('#roundWrong'), summaryEl = $('#summary')
+  const seenEl = $('#seen'), rightEl = $('#right'), wrongEl = $('#wrong')
+
+  let deck = loadDeck()
+  let stats = loadStats()
+  let editingId = null
+
+  // === 渲染牌組列表 ===
+  function renderDeck(list){
+    countEl.textContent = deck.length
+    deckEl.innerHTML = ''
+    const q = (searchEl.value||'').toLowerCase().trim()
+    const rows = (list||deck).filter(c=>{
+      if(!q) return true
+      return c.jp.toLowerCase().includes(q) || c.zh.join(',').includes(q) || (c.tag||'').toLowerCase().includes(q)
+    })
+    if(rows.length===0){
+      deckEl.innerHTML = `<div class="center" style="padding:20px" ><span class="muted">目前沒有符合條件的卡片。</span></div>`
+      return
+    }
+    rows.forEach(c=>{
+      const el = document.createElement('div')
+      el.className = 'deck-item'
+      el.innerHTML = `
+        <div><div><strong>${escapeHtml(c.jp)}</strong></div><div class='small muted'>標籤：${escapeHtml(c.tag||'—')}</div></div>
+        <div><div>${escapeHtml(c.zh.join('，'))}</div><div class='small muted'>盒位：${c.box}｜看過：${c.seen}｜對：${c.correct}｜錯：${c.wrong}</div></div>
+        <div class='row'>
+          <button class='btn secondary' data-edit='${c.id}'>編輯</button>
+          <button class='btn secondary' data-del='${c.id}'>刪除</button>
+        </div>`
+      deckEl.appendChild(el)
+    })
+  }
+
+  function escapeHtml(s){return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]))}
+
+  // === 新增、編輯、刪除 ===
+  addBtn.onclick = ()=>{
+    const jpVal = jp.value.trim(); const zhArr = splitAnswers(zh.value)
+    if(!jpVal || zhArr.length===0){ alert('請輸入日文題目與至少一個中文答案'); return }
+    const c = makeCard(jpVal, zhArr, tag.value)
+    deck.push(c); saveDeck(deck); renderDeck()
+    clearFields(); jp.focus()
+  }
+  updateBtn.onclick = ()=>{
+    if(!editingId) return
+    const idx = deck.findIndex(c=>c.id===editingId); if(idx<0) return
+    const zhArr = splitAnswers(zh.value)
+    deck[idx].jp = jp.value.trim(); deck[idx].zh = zhArr; deck[idx].tag = tag.value.trim()
+    saveDeck(deck); renderDeck(); clearFields()
+  }
+  clearForm.onclick = ()=> clearFields()
+  function clearFields(){ jp.value=''; zh.value=''; tag.value=''; editingId=null; updateBtn.disabled=true; addBtn.disabled=false }
+
+  deckEl.addEventListener('click', e=>{
+    const editId = e.target.getAttribute('data-edit')
+    const delId = e.target.getAttribute('data-del')
+    if(editId){
+      const c = deck.find(x=>x.id===editId); if(!c) return
+      jp.value=c.jp; zh.value=c.zh.join('，'); tag.value=c.tag||''; editingId=c.id; updateBtn.disabled=false; addBtn.disabled=true
+    }
+    if(delId){
+      if(confirm('確定刪除這張卡片？')){
+        deck = deck.filter(x=>x.id!==delId); saveDeck(deck); renderDeck()
+      }
+    }
+  })
+
+  searchEl.addEventListener('input', ()=>renderDeck())
+
+  exportBtn.onclick = ()=>{
+    const data = JSON.stringify(deck, null, 2)
+    const blob = new Blob([data], {type:'application/json'})
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `jpzh-deck-${new Date().toISOString().slice(0,10)}.json`
+    a.click(); URL.revokeObjectURL(a.href)
+  }
+  importFile.onchange = (e)=>{
+    const file = e.target.files[0]; if(!file) return
+    const reader = new FileReader()
+    reader.onload = ()=>{
+      try{
+        const data = JSON.parse(reader.result)
+        if(!Array.isArray(data)) throw new Error('格式不正確')
+        // 合併（以 jp+zh 串為鍵，避免重覆）
+        const key = c=> c.jp + '|' + (c.zh||[]).join(',')
+        const map = new Map(deck.map(c=>[key(c), c]))
+        data.forEach(d=>{ if(!map.has(key(d))) map.set(key(d), {...makeCard(d.jp, d.zh||[], d.tag||''), box: d.box||1}) })
+        deck = Array.from(map.values()); saveDeck(deck); renderDeck()
+      }catch(err){ alert('匯入失敗：'+ err.message) }
+    }
+    reader.readAsText(file)
+    importFile.value=''
+  }
+
+  wipeBtn.onclick = ()=>{
+    if(confirm('這會刪除所有卡片與統計。確定？')){
+      deck=[]; saveDeck(deck); stats={seen:0,right:0,wrong:0}; saveStats(stats); renderDeck(); updateStats()
+    }
+  }
+
+  // === 練習邏輯 ===
+  let queue = []         // 本輪考題
+  let wrongPool = []     // 本輪錯題（用於重考）
+  let idx = 0            // 目前題目索引
+  let awaitingNext = false
+  let current=null
+
+  function scheduleDue(c){
+    // 簡易 Leitner：盒位 1-5，間隔（天）：1,2,4,7,14
+    const gaps=[0,1,2,4,7,14]
+    return (!c.last) || (Date.now()-c.last) > gaps[c.box]*24*3600*1000
+  }
+
+  function buildQueue(){
+    const scope = scopeSel.value
+    let pool = [...deck]
+    if(scope==='tag'){
+      const t = (scopeTag.value||'').trim().toLowerCase()
+      pool = pool.filter(c=> (c.tag||'').toLowerCase()===t)
+    } else if(scope==='new'){
+      pool = pool.filter(c=> c.box===1)
+    } else if(scope==='due'){
+      pool = pool.filter(scheduleDue)
+    }
+    if(shuffleChk.checked){ pool.sort(()=>Math.random()-0.5) }
+    return pool
+  }
+
+  function startSession(){
+    if(deck.length===0){ alert('請先建立卡片'); return }
+    queue = buildQueue(); idx=0; wrongPool=[]; awaitingNext=false
+    if(queue.length===0){ alert('此範圍目前沒有卡片'); return }
+    showCard(queue[idx])
+    summaryEl.textContent=''
+    roundWrongEl.textContent='0'
+    reviewWrongBtn.disabled=true
+    startBtn.disabled=true
+    nextBtn.disabled=true
+    answerInput.value=''; answerInput.focus()
+  }
+
+  function showCard(c){
+    current=c
+    promptEl.textContent = c.jp + (c.tag? ` 〔${c.tag}〕`: '')
+    boxEl.textContent = c.box
+    progEl.textContent = `${idx+1} / ${queue.length}`
+    feedbackEl.classList.add('hidden'); feedbackEl.innerHTML=''
+    hintWrap.classList.add('hidden'); hintWrap.textContent=''
+    awaitingNext=false; nextBtn.disabled=true
+  }
+
+  function checkAnswer(showAsWrong=false){
+    if(!current) return
+    const raw = answerInput.value
+    const userList = splitAnswers(raw).map(normalize)
+    const gold = current.zh.map(normalize)
+
+    let correct=false
+    if(showAsWrong){
+      correct=false
+    }else if(strictChk.checked){
+      correct = userList.length>0 && userList.some(u => gold.includes(u))
+    }else{
+      // 非嚴格：任一候選與任一正解相等或為其前綴（放過標點或後綴）
+      correct = userList.length>0 && userList.some(u=> gold.some(g=> g===u || g.startsWith(u)))
+    }
+
+    reveal(correct, gold)
+  }
+
+  function reveal(correct, gold){
+    const c = current
+    if(!c) return
+    c.seen++; c.last = now(); stats.seen++
+
+    if(correct){
+      c.correct++; stats.right++
+      c.box = Math.min(5, c.box+1)
+      feedbackEl.classList.remove('hidden')
+      feedbackEl.innerHTML = `<span style="color:var(--good);font-weight:700">✔ 正確！</span> 正解：${escapeHtml(c.zh.join('，'))}（盒位 → ${c.box}）`
+      // 自動進下一題
+      setTimeout(()=> stepNext(), 500)
+    }else{
+      c.wrong++; stats.wrong++
+      c.box = Math.max(1, c.box-1)
+      wrongPool.push(c)
+      feedbackEl.classList.remove('hidden')
+      feedbackEl.innerHTML = `<span style="color:var(--bad);font-weight:700">✘ 錯誤</span> 正解：<strong>${escapeHtml(c.zh.join('，'))}</strong>（盒位 → ${c.box}）`
+      awaitingNext=true; nextBtn.disabled=false
+    }
+    saveDeck(deck); saveStats(stats); updateStats()
+  }
+
+  function stepNext(){
+    if(awaitingNext){ awaitingNext=false }
+    idx++
+    if(idx<queue.length){
+      answerInput.value=''; showCard(queue[idx]); answerInput.focus()
+    }else{
+      // 本輪結束
+      endRound()
+    }
+  }
+
+  function endRound(){
+    const total = queue.length
+    const wrongN = wrongPool.length
+    summaryEl.innerHTML = `本輪完成，共 <strong>${total}</strong> 題，錯 <strong style="color:var(--bad)">${wrongN}</strong> 題。` + (wrongN? ' 可按「重考錯題」。':' 做得好！')
+    startBtn.disabled=false
+    reviewWrongBtn.disabled = wrongN===0
+    promptEl.textContent = '本輪已完成。'
+    progEl.textContent = `${total} / ${total}`
+    boxEl.textContent = '—'
+    feedbackEl.classList.add('hidden'); feedbackEl.innerHTML=''
+    nextBtn.disabled=true
+  }
+
+  function reviewWrong(){
+    if(wrongPool.length===0){ return }
+    // 去重（若同卡片多次錯誤只保留一份）
+    const seen = new Set()
+    queue = wrongPool.filter(c=>{ if(seen.has(c.id)) return false; seen.add(c.id); return true })
+    wrongPool = []
+    if(shuffleChk.checked) queue.sort(()=>Math.random()-0.5)
+    idx=0; roundWrongEl.textContent='0'; startBtn.disabled=true; reviewWrongBtn.disabled=true
+    showCard(queue[idx]); answerInput.value=''; answerInput.focus()
+  }
+
+  function updateStats(){
+    seenEl.textContent = stats.seen
+    rightEl.textContent = stats.right
+    wrongEl.textContent = stats.wrong
+  }
+
+  // === 事件 ===
+  startBtn.onclick = startSession
+  submitBtn.onclick = ()=> checkAnswer(false)
+  nextBtn.onclick = ()=> { if(awaitingNext) { roundWrongEl.textContent = String(+roundWrongEl.textContent+1); stepNext() } }
+  dontKnowBtn.onclick = ()=> checkAnswer(true)
+
+  scopeSel.onchange = ()=>{
+    scopeTag.classList.toggle('hidden', scopeSel.value!=='tag')
+  }
+
+  hintBtn.onclick = ()=> showHint()
+  document.addEventListener('keydown', (e)=>{
+    if(e.key==='Enter' && (e.ctrlKey||e.metaKey)){
+      // 下一題
+      if(!nextBtn.disabled){ nextBtn.click() }
+    }else if(e.key==='Enter'){
+      submitBtn.click()
+    }else if(e.key==='?'){
+      e.preventDefault(); showHint()
+    }
+  })
+
+  function showHint(){
+    if(!current) return
+    const gold = current.zh[0]||''
+    const first = gold.trim().slice(0,1)
+    const len = gold.trim().length
+    if(showLenChk.checked){
+      hintWrap.textContent = `提示：首字「${first}」，字數 ${len}`
+      hintWrap.classList.remove('hidden')
+    }
+  }
+
+  // === 初始渲染 ===
+  renderDeck(); updateStats();
+
+  // 範例卡片（首次使用提供）
+  if(deck.length===0){
+    const seed=[
+      makeCard('最寄り', ['最近、最近的'], 'N3'),
+      makeCard('事務室宛', ['寄給事務室'], 'N2'),
+      makeCard('達し次第', ['一到就…','一達到便…'], 'N2'),
+      makeCard('応募', ['應徵','報名'], 'N3'),
+      makeCard('効果的', ['有效的','有成效的'], 'N3')
+    ]
+    deck = seed; saveDeck(deck); renderDeck()
+  }
+  </script>
+</body>
+</html>
