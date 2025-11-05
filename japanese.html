@@ -53,33 +53,154 @@
           <div id="prompt" class="prompt">請按「開始練習」。</div>
           <form id="answerForm" class="answer-wrap" autocomplete="off">
             <input id="answer" class="input" placeholder="輸入中文答案" inputmode="text" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" />
-            <button type="submit" id="submit" class="btn">送出<\/button>
-         <\/form>
+            <button type="submit" id="submit" class="btn">送出</button>
+         </form>
           <div id="feedback" class="small hidden" style="margin-top:10px"></div>
           <div class="row" style="margin-top:auto;justify-content:space-between"><button id="start" class="btn good">開始練習</button><button id="next" class="btn secondary" disabled>下一題</button></div>
         </div>
       </section>
     </div>
   </div>
-  <script>
-  const STORAGE_KEY='jpzh_deck_v1';const $=s=>document.querySelector(s);
-  const jp=$('#jp'),zh=$('#zh'),addBtn=$('#addBtn'),updateBtn=$('#updateBtn'),clearForm=$('#clearForm'),deckEl=$('#deck');
-  const answerForm=$('#answerForm'),answer=$('#answer'),submit=$('#submit'),start=$('#start'),next=$('#next'),promptEl=$('#prompt'),feedback=$('#feedback');
-  let deck=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');let currentIndex=0;
-  function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(deck))}
-  function render(){deckEl.innerHTML=deck.map(d=>`<div>${d.jp}：${d.zh}</div>`).join('');}
-  addBtn.onclick=()=>{if(!jp.value||!zh.value)return;deck.push({jp:jp.value,zh:zh.value});save();render();jp.value='';zh.value='';}
-  clearForm.onclick=()=>{jp.value='';zh.value='';}
-  start.onclick=()=>{if(deck.length===0){alert('請先新增卡片');return;}currentIndex=0;showCard();}
-  submit.onclick=checkAnswer;
-  // 讓 Enter/Return（含手機鍵盤）可送出
-  answerForm.addEventListener('submit',(e)=>{ e.preventDefault(); checkAnswer(); });
-  next.onclick=()=>{currentIndex++;if(currentIndex<deck.length){showCard();}else{promptEl.textContent='練習完成';next.disabled=true;}}
-  answer.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit.click();}});
-  function showCard(){let c=deck[currentIndex];promptEl.textContent=c.jp;answer.value='';feedback.classList.add('hidden');next.disabled=true;answer.focus();}
-  function checkAnswer(){let c=deck[currentIndex];if(!c)return;let correct=normalize(answer.value)===normalize(c.zh);feedback.classList.remove('hidden');feedback.textContent=correct?'✔ 正確':'✘ 錯誤 正解:'+c.zh;next.disabled=false;}
-  function normalize(s){return s.replace(/\s+/g,'').trim();}
-  render();
-  </script>
+<script>
+/** 你的 Apps Script Web App URL（/exec） **/
+const API_BASE = 'https://script.google.com/macros/s/AKfycbz2rDaW6VTv2b4YZ7GrdYLwF6QpOIAzxA3yfVD7R5Ocv1_M6yAZRc9ORjipXmHf7MX-/exec';
+
+/* -------- DOM refs -------- */
+const $ = s => document.querySelector(s);
+const answerForm = $('#answerForm');
+const answer = $('#answer');
+const submit = $('#submit');
+const start = $('#start');
+const next = $('#next');
+const promptEl = $('#prompt');
+const feedback = $('#feedback');
+const deckEl = $('#deck');
+const countEl = $('#count');
+
+/* -------- 唯讀：隱藏左側表單/按鈕，並標示唯讀 -------- */
+(function makeReadOnly(){
+  const hide = sel => { const el = $(sel); if (!el) return; const row = el.closest('.row'); (row||el).style.display = 'none'; };
+  ['#jp','#zh','#tag','#addBtn','#updateBtn','#clearForm'].forEach(hide);
+  const leftTitle = document.querySelector('.panel h2');
+  if (leftTitle) leftTitle.textContent = '卡片清單（唯讀：由試算表提供）';
+})();
+
+/* -------- 狀態 -------- */
+let deck = [];
+let currentIndex = 0;
+
+/* -------- JSONP 載入，避免 CORS -------- */
+function loadDeck() {
+  promptEl.textContent = '載入中...';
+
+  const cbName = 'deck_cb_' + Date.now();
+  window[cbName] = (res) => {
+    try {
+      if (res && !res.error) {
+        deck = (res.items || [])
+          .filter(x => x.jp && x.zh)
+          .map(x => ({
+            id: x.id || '',
+            jp: String(x.jp).trim(),
+            zh: String(x.zh).replace(/\r?\n/g, '').trim(),
+            tag: x.tag || '',
+            updated_at: x.updated_at || ''
+          }));
+
+        renderDeckList();
+        promptEl.textContent = '請按「開始練習」。';
+        start.disabled = false;
+      } else {
+        promptEl.textContent = '讀取失敗';
+        alert('無法載入單字表：' + (res && res.error ? res.error : '未知錯誤'));
+      }
+    } finally {
+      script.remove();
+      try { delete window[cbName]; } catch {}
+    }
+  };
+
+  const params = new URLSearchParams({ limit: 1000, callback: cbName });
+  const script = document.createElement('script');
+  script.src = `${API_BASE}?${params.toString()}`;
+  script.onerror = () => {
+    promptEl.textContent = '讀取失敗';
+    alert('無法載入單字表（網路或權限問題）');
+    try { delete window[cbName]; } catch {}
+  };
+  document.body.appendChild(script);
+}
+
+/* -------- 左側清單渲染（唯讀） -------- */
+function escapeHTML(s){ return (s||'').replace(/[&<>"']/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+function renderDeckList(){
+  if (countEl) countEl.textContent = deck.length;
+  if (!deckEl) return;
+  deckEl.innerHTML = deck.map(d => `
+    <div class="deck-item">
+      <div>
+        <strong>${escapeHTML(d.jp)}</strong>
+        <div class="small muted">${d.tag ? ('#' + escapeHTML(d.tag)) : '&nbsp;'}</div>
+      </div>
+      <div class="muted">${escapeHTML(d.zh)}</div>
+      <div class="row"><span class="small muted">更新：${escapeHTML(d.updated_at || '')}</span></div>
+    </div>
+  `).join('');
+}
+
+/* -------- 練習流程 -------- */
+start.onclick = () => {
+  if (deck.length === 0) { alert('目前沒有卡片：請先到試算表新增資料'); return; }
+  currentIndex = 0;
+  showCard();
+};
+submit.onclick = checkAnswer;
+answerForm.addEventListener('submit',(e)=>{ e.preventDefault(); checkAnswer(); });
+next.onclick = () => {
+  currentIndex++;
+  if (currentIndex < deck.length) {
+    showCard();
+  } else {
+    promptEl.textContent = '練習完成';
+    next.disabled = true;
+  }
+};
+answer.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); submit.click(); }
+});
+
+function showCard(){
+  const c = deck[currentIndex];
+  promptEl.textContent = c ? c.jp : '—';
+  answer.value = '';
+  feedback.classList.add('hidden');
+  next.disabled = true;
+  answer.focus();
+}
+function checkAnswer(){
+  const c = deck[currentIndex];
+  if (!c) return;
+  const correct = normalize(answer.value) === normalize(c.zh);
+  feedback.classList.remove('hidden');
+  feedback.textContent = correct ? '✔ 正確' : '✘ 錯誤 正解: ' + c.zh;
+  next.disabled = false;
+}
+function normalize(s){
+  return (s||'')
+    .replace(/\u3000/g,' ')  // 全形空白→半形
+    .replace(/[，、]/g,',')  // 常見中文分隔符→逗號
+    .replace(/\s+/g,'')      // 去空白
+    .trim();
+}
+
+/* -------- 初始化 -------- */
+start.disabled = true;
+next.disabled = true;
+loadDeck();
+</script>
+
+
+
+
 </body>
 </html>
