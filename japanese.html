@@ -90,7 +90,7 @@ let deck = [];
 let currentIndex = 0;
 
 /* -------- JSONP 載入，避免 CORS -------- */
-function loadDeck(sheetName='cards_N5') {
+function loadDeck(sheetName='工作表1') {
   promptEl.textContent = '載入中...';
   const cbName = 'deck_cb_' + Date.now();
   window[cbName] = (res)=>{
