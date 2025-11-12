@@ -64,9 +64,11 @@
 <script>
 /** 你的 Apps Script Web App URL（/exec） **/
 const API_BASE = 'https://script.google.com/macros/s/AKfycbz2rDaW6VTv2b4YZ7GrdYLwF6QpOIAzxA3yfVD7R5Ocv1_M6yAZRc9ORjipXmHf7MX-/exec';
+const STORAGE_SHEET_KEY = 'jpzh_selected_sheet';
 
-/* -------- DOM refs -------- */
 const $ = s => document.querySelector(s);
+
+/* -------- 參考既有 DOM -------- */
 const answerForm = $('#answerForm');
 const answer = $('#answer');
 const submit = $('#submit');
@@ -77,7 +79,36 @@ const feedback = $('#feedback');
 const deckEl = $('#deck');
 const countEl = $('#count');
 
-/* -------- 唯讀：隱藏左側表單/按鈕，並標示唯讀 -------- */
+/* -------- 在標題右側動態加入「工作表切換」 -------- */
+(function injectSheetSwitcher(){
+  const h1 = document.querySelector('h1');
+  const wrap = document.createElement('div');
+  wrap.className = 'row';
+  wrap.style.gap = '10px';
+  wrap.style.alignItems = 'center';
+  wrap.style.marginTop = '8px';
+
+  const label = document.createElement('span');
+  label.className = 'small muted';
+  label.textContent = '單字庫：';
+
+  const select = document.createElement('select');
+  select.id = 'sheetSelect';
+  select.className = 'input';
+  select.style.width = '260px';
+
+  wrap.appendChild(label);
+  wrap.appendChild(select);
+  h1.after(wrap);
+
+  select.addEventListener('change', () => {
+    const sheet = select.value;
+    localStorage.setItem(STORAGE_SHEET_KEY, sheet);
+    loadDeck(sheet);
+  });
+})();
+
+/* -------- 唯讀：隱藏左側表單/按鈕 -------- */
 (function makeReadOnly(){
   const hide = sel => { const el = $(sel); if (!el) return; const row = el.closest('.row'); (row||el).style.display = 'none'; };
   ['#jp','#zh','#tag','#addBtn','#updateBtn','#clearForm'].forEach(hide);
@@ -89,31 +120,91 @@ const countEl = $('#count');
 let deck = [];
 let currentIndex = 0;
 
-/* -------- JSONP 載入，避免 CORS -------- */
-function loadDeck(sheetName='工作表1') {
-  promptEl.textContent = '載入中...';
-  const cbName = 'deck_cb_' + Date.now();
-  window[cbName] = (res)=>{
-    if(res && res.items){
-      deck = res.items;
-      promptEl.textContent = `載入完成 (${sheetName})，請按「開始練習」。`;
-    } else {
-      alert('載入失敗：' + (res?.error||''));
-    }
-    script.remove(); delete window[cbName];
+/* -------- JSONP 工具 -------- */
+function jsonp(params, onSuccess, onError){
+  const cbName = 'cb_' + Math.random().toString(36).slice(2);
+  window[cbName] = function(res){
+    try { onSuccess && onSuccess(res); }
+    finally { cleanup(); }
   };
-  const params = new URLSearchParams({
-    sheet: sheetName,
-    limit: 1000,
-    callback: cbName,
-    nocache: Date.now()
-  });
+  const qs = new URLSearchParams({ ...params, callback: cbName, nocache: Date.now() });
   const script = document.createElement('script');
-  script.src = `${API_BASE}?${params}`;
-  script.onerror = ()=>alert('讀取失敗');
+  script.src = `${API_BASE}?${qs}`;
+  script.onerror = function(){
+    try { onError && onError(new Error('JSONP load error')); }
+    finally { cleanup(); }
+  };
   document.body.appendChild(script);
+
+  function cleanup(){
+    try { delete window[cbName]; } catch {}
+    try { script.remove(); } catch {}
+  }
 }
 
+/* -------- 取分頁清單（若沒有 action=list 後端，則使用 fallback） -------- */
+function loadSheetList(){
+  const select = $('#sheetSelect');
+  const last = localStorage.getItem(STORAGE_SHEET_KEY);
+
+  jsonp(
+    { action: 'list' }, // 需要後端 doGet 支援 ?action=list 回傳 {sheets:[...]}
+    (res)=>{
+      let sheets = Array.isArray(res?.sheets) ? res.sheets : null;
+      if (!sheets || sheets.length === 0) throw 0;
+      fillSelect(select, sheets, last);
+    },
+    ()=>{
+      // 後端沒有 list，就用預設名字當 fallback
+      const fallback = ['工作表1','工作表2'];
+      fillSelect(select, fallback, last);
+    }
+  );
+}
+
+function fillSelect(select, sheets, last){
+  select.innerHTML = sheets.map(name =>
+    `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`
+  ).join('');
+  const toUse = sheets.includes(last) ? last : sheets[0];
+  select.value = toUse;
+  localStorage.setItem(STORAGE_SHEET_KEY, toUse);
+  loadDeck(toUse);
+}
+
+/* -------- 載入某個工作表的卡片（JSONP，免 CORS） -------- */
+function loadDeck(sheetName){
+  start.disabled = true;
+  next.disabled = true;
+  promptEl.textContent = '載入中...';
+
+  jsonp(
+    { sheet: sheetName, limit: 1000 },
+    (res)=>{
+      if (res && !res.error) {
+        deck = (res.items || [])
+          .filter(x => x.jp && x.zh)
+          .map(x => ({
+            id: x.id || '',
+            jp: String(x.jp).trim(),
+            zh: String(x.zh).replace(/\r?\n/g,'').trim(),
+            tag: x.tag || '',
+            updated_at: x.updated_at || ''
+          }));
+        renderDeckList();
+        promptEl.textContent = `載入完成（${sheetName}），請按「開始練習」。`;
+        start.disabled = false;
+      } else {
+        promptEl.textContent = '讀取失敗';
+        alert('載入失敗：' + (res && res.error ? res.error : '未知錯誤'));
+      }
+    },
+    ()=>{
+      promptEl.textContent = '讀取失敗';
+      alert('無法載入單字表（網路或權限問題）。\n請確認 Apps Script 部署為「任何知道連結的人」。');
+    }
+  );
+}
 
 /* -------- 左側清單渲染（唯讀） -------- */
 function escapeHTML(s){ return (s||'').replace(/[&<>"']/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
@@ -171,17 +262,16 @@ function checkAnswer(){
 }
 function normalize(s){
   return (s||'')
-    .replace(/\u3000/g,' ')  // 全形空白→半形
-    .replace(/[，、]/g,',')  // 常見中文分隔符→逗號
-    .replace(/\s+/g,'')      // 去空白
+    .replace(/\u3000/g,' ')   // 全形空白→半形
+    .replace(/[，、]/g,',')   // 中文分隔符→逗號
+    .replace(/\s+/g,'')       // 去空白
     .trim();
 }
 
-/* -------- 初始化 -------- */
-start.disabled = true;
-next.disabled = true;
-loadDeck();
+/* -------- 初始化：先載入分頁清單，再載入預設表 -------- */
+loadSheetList();
 </script>
+
 
 
 
