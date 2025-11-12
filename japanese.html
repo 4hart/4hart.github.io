@@ -90,46 +90,30 @@ let deck = [];
 let currentIndex = 0;
 
 /* -------- JSONP 載入，避免 CORS -------- */
-function loadDeck() {
+function loadDeck(sheetName='cards_N5') {
   promptEl.textContent = '載入中...';
-
   const cbName = 'deck_cb_' + Date.now();
-  window[cbName] = (res) => {
-    try {
-      if (res && !res.error) {
-        deck = (res.items || [])
-          .filter(x => x.jp && x.zh)
-          .map(x => ({
-            id: x.id || '',
-            jp: String(x.jp).trim(),
-            zh: String(x.zh).replace(/\r?\n/g, '').trim(),
-            tag: x.tag || '',
-            updated_at: x.updated_at || ''
-          }));
-
-        renderDeckList();
-        promptEl.textContent = '請按「開始練習」。';
-        start.disabled = false;
-      } else {
-        promptEl.textContent = '讀取失敗';
-        alert('無法載入單字表：' + (res && res.error ? res.error : '未知錯誤'));
-      }
-    } finally {
-      script.remove();
-      try { delete window[cbName]; } catch {}
+  window[cbName] = (res)=>{
+    if(res && res.items){
+      deck = res.items;
+      promptEl.textContent = `載入完成 (${sheetName})，請按「開始練習」。`;
+    } else {
+      alert('載入失敗：' + (res?.error||''));
     }
+    script.remove(); delete window[cbName];
   };
-
-  const params = new URLSearchParams({ limit: 1000, callback: cbName });
+  const params = new URLSearchParams({
+    sheet: sheetName,
+    limit: 1000,
+    callback: cbName,
+    nocache: Date.now()
+  });
   const script = document.createElement('script');
-  script.src = `${API_BASE}?${params.toString()}`;
-  script.onerror = () => {
-    promptEl.textContent = '讀取失敗';
-    alert('無法載入單字表（網路或權限問題）');
-    try { delete window[cbName]; } catch {}
-  };
+  script.src = `${API_BASE}?${params}`;
+  script.onerror = ()=>alert('讀取失敗');
   document.body.appendChild(script);
 }
+
 
 /* -------- 左側清單渲染（唯讀） -------- */
 function escapeHTML(s){ return (s||'').replace(/[&<>"']/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
